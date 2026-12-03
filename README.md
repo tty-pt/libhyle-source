@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.png" alt="libhyle-source logo" width="220" />
+</p>
+
 # libhyle-source
 
 [![npm](https://img.shields.io/badge/npm-@tty--pt/hyle--source-CB3837?logo=npm)](npm/README.md)
