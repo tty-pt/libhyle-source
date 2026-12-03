@@ -397,6 +397,7 @@ int hyle_source_delete_item(
 	if (def->store.ops && def->store.ops->del)
 		def->store.ops->del((hyle_source_store_t *)&def->store, def, item_id);
 	hyle_registry_del(def->id, item_id);
+	hyle_source_notify_change(def->id, item_id, HYLE_SOURCE_CHANGE_DELETE);
 	return 0;
 }
 
@@ -557,25 +558,22 @@ int hyle_source_validate_row(
 
 	if (rc != 0) {
 		if (json_errors_out && errs && nerr > 0) {
-			json_object *j_errors = json_object_new_array();
+			stl_json_buf_t jb;
+			stl_json_buf_init(&jb, STL_JSON_PLAIN);
+			stl_json_buf_obj_begin(&jb);
+			stl_json_buf_key(&jb, "errors");
+			stl_json_buf_arr_begin(&jb);
 			for (size_t j = 0; j < nerr; j++) {
-				json_object *j_err = json_object_new_object();
-				json_object_object_add(
-				        j_err, "field",
-				        json_object_new_string(errs[j].field ? errs[j].field : ""));
-				json_object_object_add(
-				        j_err, "rule",
-				        json_object_new_string(errs[j].rule ? errs[j].rule : ""));
-				json_object_object_add(
-				        j_err, "message",
-				        json_object_new_string(errs[j].message ? errs[j].message : ""));
-				json_object_array_add(j_errors, j_err);
+				stl_json_buf_obj_begin(&jb);
+				stl_json_buf_kv_str(&jb, "field", errs[j].field ? errs[j].field : "");
+				stl_json_buf_kv_str(&jb, "rule", errs[j].rule ? errs[j].rule : "");
+				stl_json_buf_kv_str(&jb, "message", errs[j].message ? errs[j].message : "");
+				stl_json_buf_obj_end(&jb);
 			}
-			json_object *j_root = json_object_new_object();
-			json_object_object_add(j_root, "errors", j_errors);
-			const char *s = json_object_to_json_string(j_root);
-			*json_errors_out = strdup(s ? s : "{}");
-			json_object_put(j_root);
+			stl_json_buf_arr_end(&jb);
+			stl_json_buf_obj_end(&jb);
+			char *s = stl_json_buf_take(&jb);
+			*json_errors_out = s ? s : strdup("{}");
 		}
 		if (errs)
 			hyle_purify_errors_free(errs, nerr);
@@ -599,6 +597,8 @@ int hyle_source_update_item(
 
 	if (!id || !id[0] || !source_util_is_safe_id(id))
 		return -1;
+
+	int was_existing = hyle_source_item_exists(dataset_id, id);
 
 	if (def->store.ops && def->store.ops->put) {
 		for (size_t i = 0; i < def->field_count; i++) {
@@ -637,6 +637,12 @@ int hyle_source_update_item(
 				        (hyle_source_store_t *)&def->store, def, id,
 				        f->file, display);
 		}
+	}
+
+	if (result == 0) {
+		hyle_source_change_type_t ct = was_existing ?
+		        HYLE_SOURCE_CHANGE_UPDATE : HYLE_SOURCE_CHANGE_PUT;
+		hyle_source_notify_change(def->id, id, ct);
 	}
 
 	return result;
@@ -685,6 +691,7 @@ int hyle_source_register_def(const hyle_source_def_t *def)
 		                ? 1
 		                : 0;
 		hf[i].derive_key = sf->derive_key;
+		hf[i].search_weight = sf->search_weight;
 	}
 
 	copy = malloc(sizeof(*copy));

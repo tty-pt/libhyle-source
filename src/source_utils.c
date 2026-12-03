@@ -9,9 +9,24 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <limits.h>
+#if !defined(__ANDROID__) || (defined(__ANDROID_API__) && __ANDROID_API__ >= 28)
+#if !(defined(__APPLE__) && defined(__MACH__))
 #include <iconv.h>
+#define HYLE_SOURCE_HAVE_ICONV 1
+#endif
+#endif
 #include <locale.h>
 
+#ifdef _WIN32
+#include <io.h>
+#ifndef O_NOFOLLOW
+#define O_NOFOLLOW 0
+#endif
+#define lstat stat
+#define fsync _commit
+#endif
+
+#ifdef HYLE_SOURCE_HAVE_ICONV
 static iconv_t slug_cd = (iconv_t)-1;
 static int slug_init_done = 0;
 
@@ -22,6 +37,35 @@ static void slug_init(void)
 	slug_init_done = 1;
 	slug_cd = iconv_open("ASCII//TRANSLIT", "UTF-8");
 }
+#else
+static size_t slug_utf8_latin1_ascii(const char *src, size_t src_len,
+                                     char *dst, size_t dst_cap)
+{
+	static const char latin1_map[65] =
+		"aaaaaaaceeeeiiiidnooooo ouuuuyts"
+		"aaaaaaaceeeeiiiidnooooo ouuuuy y";
+	size_t si = 0, di = 0;
+
+	while (si < src_len && di < dst_cap) {
+		unsigned char c = (unsigned char)src[si];
+		if (c < 0x80) {
+			dst[di++] = (char)c;
+			si++;
+		} else if (c == 0xC3 && si + 1 < src_len) {
+			unsigned char c2 = (unsigned char)src[si + 1];
+			if (c2 >= 0x80 && c2 <= 0xBF) {
+				char m = latin1_map[c2 - 0x80];
+				if (m != ' ')
+					dst[di++] = m;
+			}
+			si += 2;
+		} else {
+			si++;
+		}
+	}
+	return di;
+}
+#endif
 
 int source_util_is_safe_id(const char *id)
 {
@@ -183,22 +227,19 @@ int source_util_slugify(const char *title, size_t title_len,
 	size_t written;
 	char *r_ptr = result;
 	char *w_ptr = result;
-	char *in;
-	char *out;
-	size_t in_len;
-	size_t out_len;
 	size_t i;
 
 	if (!title || !result || result_len == 0)
 		return -1;
 
+#ifdef HYLE_SOURCE_HAVE_ICONV
 	slug_init();
 
 	if (slug_cd != (iconv_t)-1) {
-		in = (char *)title;
-		in_len = title_len;
-		out = result;
-		out_len = result_len - 1;
+		char *in = (char *)title;
+		size_t in_len = title_len;
+		char *out = result;
+		size_t out_len = result_len - 1;
 
 		while (in_len > 0 && out_len > 0) {
 			size_t res =
@@ -218,6 +259,9 @@ int source_util_slugify(const char *title, size_t title_len,
 		memcpy(result, title, to_copy);
 		written = to_copy;
 	}
+#else
+	written = slug_utf8_latin1_ascii(title, title_len, result, result_len - 1);
+#endif
 
 	for (i = 0; i < written; i++) {
 		char c = r_ptr[i];

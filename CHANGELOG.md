@@ -1,5 +1,52 @@
-## [1.3.0]
+## [1.4.3] - 2026-12-02
 
+### Fixed
+- **NPM Header & Metadata Mirror (`npm/include/`)**:
+  - Synchronized `npm/include/hyle-source/hyle_source.h` with canonical `include/hyle-source/hyle_source.h` (including `hyle_source_optimistic_update` and `hyle_source_optimistic_rollback`) and rebuilt with OpenBSD wildcard `@depend` specifications.
+
+## [1.4.2] - 2026-12-02
+
+### Added
+- **Mobile Static Libraries (`android-lib` + `ios-lib`) (`.github/workflows/ci.yml`)**:
+  - Enabled Android (`arm64-v8a`, `x86_64`) and iOS (`arm64` device/simulator + `libhyle-source.xcframework.zip`) static library packaging and publishing (`3bcf33a`, `3c462d3`).
+- **Mobile UTF-8 Slugify Fallback**:
+  - Added mobile UTF-8 slugify fallback when `iconv` is unavailable (`6fad0ec`).
+
+### Changed
+- **`libstele` `stl_json` Migration (`include/hyle-source/hyle_source.h`, `npm/include/hyle-source/hyle_source.h`, `src/engine.c`, `src/json.c`, `Makefile`, `hyle-source.pc`, `npm/hyle-source.pc`, `npm/package.json`, `.github/workflows/ci.yml`)**:
+  - Replaced `json-c` with `libstele`'s `stl_json` across public headers, JSON record/overlay serialization, pkg-config files, npm package metadata, and CI dependencies (`6bc5b8a`).
+- **Layer-0 `libstele/mk` Migration & Portable Make Modernization (`Makefile`, `Doxyfile`)**:
+  - Declared `WASM_GLOBAL_BASE` directly in `Makefile`, migrated to `include ttypt/include.mk` via Make search paths, dropped legacy `../mk` fallback, adopted `CFLAGS-LIB`/`CFLAGS-BIN`, and eliminated duplicate `$(shell)`/`!=` forks (`76da45f`, `96343f9`, `b7ff2e1`, `4729ee6`, `bd15864`, `8eb9797`, `d63b5ae`).
+- **Standardized Package Metadata (`npm/package.json`, `npm/LICENSE`, `npm/README.md`)**:
+  - Standardized author (`Paulo Quirino <quirinpa@gmail.com>`), `BSD-2-Clause` license, and expanded `npm/README.md` documentation (`4074636`).
+
+## [1.4.1] - 2026-11-16
+
+### Changed
+- Upgraded `@tty-pt/stele` (`>=1.7.0` / `^1.7.0`) and `@tty-pt/corm` (`>=2.4.0` / `^2.4.0`) dependencies, and rebuilt `hyle-source.wasm` with the single-allocator `--wrap` shim.
+- **Windows (`winget` / MinGW-w64) Support & Packaging (`src/store_fs.c`, `src/source_utils.c`, `src/store_tok.c`, `src/json.c`, `Makefile`, `.github/workflows/ci.yml`)**:
+  - Added portable `_WIN32` shims (`mkdir`, `lstat`, `fsync`/`_commit`, `O_NOFOLLOW`, `strndup`, uid fallback) and `-liconv` / `-lstele` link flags for MinGW-w64.
+  - Added `winget` to `publish_to` so `libhyle-source` publishes across all 7 OS targets (`deb`, `apk`, `rpm`, `pacman`, `brew`, `openbsd`, `winget`) and ships `win32-x64` Node-API prebuilds.
+
+## [1.4.0] - 2026-11-13
+
+### Changed
+- Require `@tty-pt/corm` `>=2.3.1` (peer) / `^2.3.1` (dev), aligned with the published substrate.
+
+### Added
+- **Search Weight Propagation (`src/engine.c`)**:
+  - Mapped `search_weight` from `hyle_source_field_t` to `hyle_field_t` for dataset definitions.
+- **NPM Package `@tty-pt/hyle-source` (`npm/`)**:
+  - Published dual native Node-API (`hyle_source_node.node`) and WebAssembly (`hyle-source.wasm`) package.
+  - Added TypeScript declarations in `npm/dist/index.d.ts` and comprehensive test suite in `npm/tests/hyle_source.test.mjs`.
+  - Added cache layer with optimistic updates and rollback hooks in `src/cache.c` and `include/hyle-source/hyle_source.h`.
+
+### Fixed
+- Eliminate static `node:path` import for browser bundling.
+
+## [1.3.1]
+
+- **Universal Substrate Migration**: Migrated core platform dependencies from legacy `libqsys` to `libstele` (`-lstele`).
 - **Binary Token Store Driver (`store_tok`) & `data.tok`**:
   - Added `store_tok` persistence driver supporting direct binary `.tok` record containers and companion `data.tok` tables.
   - Shipped `hyle-tok` CLI tool for inspecting, migrating, and dumping binary token streams.

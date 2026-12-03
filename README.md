@@ -1,5 +1,6 @@
 # libhyle-source
 
+[![npm](https://img.shields.io/badge/npm-@tty--pt/hyle--source-CB3837?logo=npm)](npm/README.md)
 [![C99](https://img.shields.io/badge/C-C99-555?logo=c)](#)
 [![BSD-2-Clause](https://img.shields.io/badge/License-BSD--2--Clause-blue)](#)
 [![Pluggable drivers](https://img.shields.io/badge/storage-pluggable-16A34A)](#)
@@ -96,14 +97,30 @@ cc dataset_demo.c $(pkg-config --cflags --libs hyle-source) -o dataset_demo
 ## 4. Installation & Build
 
 ### Prebuilt Packages
-Prebuilt packages are distributed on tty.pt for Linux (APT / Alpine / Arch / Fedora-RHEL), macOS (Homebrew), Windows (winget / MSYS2), and OpenBSD. Follow the [installation instructions](https://github.com/tty-pt/ci/blob/main/docs/install.md) and use **libhyle-source** as the package name.
+Prebuilt packages are distributed on tty.pt for Linux (APT / Alpine / Arch / Fedora-RHEL), macOS (Homebrew), Windows (winget / MSYS2), OpenBSD, and mobile static sysroots for Android (`https://tty.pt/android/` — `arm64-v8a`, `armeabi-v7a`, `x86_64`, with portable pure-C UTF-8 slugify fallback) and iOS (`https://tty.pt/ios/` — `libhyle-source.xcframework`). Follow the [installation instructions](https://github.com/tty-pt/ci/blob/main/docs/install.md) and use **libhyle-source** as the package name.
 
 ### Build from Source
+Builds use shared `libstele` rules (`include ttypt/include.mk`):
 ```sh
 make                  # builds lib/libhyle-source.so and bin/hyle-tok
 make test             # run verification test suite
 sudo make install     # install headers, tool, and library to system
 ```
+
+---
+
+## 5. JavaScript & WebAssembly Bindings (`@tty-pt/hyle-source`)
+
+For browser, Node.js, and edge runtimes, `libhyle-source` ships an isomorphic WebAssembly storage package on npm:
+
+```sh
+npm config set @tty-pt:registry https://tty.pt/npm/
+npm install @tty-pt/hyle-source
+```
+
+See [npm/README.md](npm/README.md) for the full TypeScript and WebAssembly API reference.
+
+---
 
 ## License
 

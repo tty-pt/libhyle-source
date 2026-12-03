@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <json-c/json.h>
+#include <ttypt/stl_json.h>
 #include <hyle/field.h>
 #include <hyle/schema.h>
 #include <hyle-source/picker.h>
@@ -77,6 +77,8 @@ typedef struct {
 	const char *filter_mode;
 	/** Derive-provider key. */
 	const char *derive_key;
+	/** Custom search ranking weight (0 = auto). */
+	int search_weight;
 } hyle_source_field_t;
 
 /**
@@ -221,25 +223,27 @@ typedef struct {
 } hyle_json_str_map_t;
 
 /**
- * @brief Copy a set of string fields out of a json-c object.
+ * @brief Copy a set of string fields out of a stl_json_t object.
  *
  * Walks @p map (NULL-key terminated) and copies each present field
  * into its mapped destination via snprintf.
  *
- * @param[in] jo  json-c object to read (may be NULL).
+ * @param[in] jo  stl_json_t object to read (may be NULL).
  * @param[in] map Mapping table, NULL-key terminated.
  */
 static inline void
-hyle_json_extract_strings(json_object *jo, const hyle_json_str_map_t *map)
+hyle_json_extract_strings(const stl_json_t *jo, const hyle_json_str_map_t *map)
 {
 	if (!jo || !map)
 		return;
-	json_object *jval;
+	stl_json_t *jval;
 	for (const hyle_json_str_map_t *m = map; m->key; m++) {
-		if (json_object_object_get_ex(jo, m->key, &jval))
-			snprintf(
-			        m->dest, m->dest_size, "%s",
-			        json_object_get_string(jval));
+		if (stl_json_obj_get_ex(jo, m->key, &jval)) {
+			char nbuf[64];
+			const char *s = stl_json_to_str_buf(jval, nbuf, sizeof(nbuf));
+			if (s)
+				snprintf(m->dest, m->dest_size, "%s", s);
+		}
 	}
 }
 
@@ -401,6 +405,129 @@ unsigned hyle_source_query_dataset(
     const char *dataset_id,
     const char *query_str);
 
+/* ── Client-side in-memory cache for queries and table slices ─────────── */
+
+/**
+ * @brief Store a query result or table slice in the client-side cache.
+ * @param[in] dataset_id Dataset identifier (e.g. "song" or "song.items").
+ * @param[in] query_str  Query string or request key (e.g. "page=1&per_page=10...").
+ * @param[in] json       JSON state or response string to cache.
+ * @param[in] len        Length of @p json in bytes (or 0 to measure via strlen).
+ * @return 0 on success, negative on error.
+ */
+int hyle_source_cache_put(
+    const char *dataset_id, const char *query_str, const char *json,
+    size_t len);
+
+/**
+ * @brief Store a query result with explicit TTL in milliseconds.
+ */
+int hyle_source_cache_put_ttl(
+    const char *dataset_id, const char *query_str, const char *json,
+    size_t len, uint32_t ttl_ms);
+
+/**
+ * @brief Bulk hydrate a query slice into the client-side cache.
+ */
+int hyle_source_cache_hydrate(
+    const char *dataset_id, const char *query_str, const char *json,
+    size_t len, uint32_t ttl_ms);
+
+/**
+ * @brief Retrieve a cached query result or table slice.
+ * @param[in]  dataset_id Dataset identifier.
+ * @param[in]  query_str  Query string or request key.
+ * @param[out] len_out    Optional pointer to receive length in bytes.
+ * @return Pointer to cached JSON string, or NULL if not in cache.
+ */
+const char *hyle_source_cache_get(
+    const char *dataset_id, const char *query_str, size_t *len_out);
+
+/**
+ * @brief Retrieve a cached query result with stale-while-revalidate indicator.
+ */
+const char *hyle_source_cache_get_status(
+    const char *dataset_id, const char *query_str, size_t *len_out, int *is_stale);
+
+/**
+ * @brief Invalidate all cache entries matching a dataset identifier.
+ * @param[in] dataset_id Dataset identifier (or NULL to invalidate all datasets).
+ */
+void hyle_source_cache_invalidate(const char *dataset_id);
+
+/**
+ * @brief Clear all entries in the client-side cache.
+ */
+void hyle_source_cache_clear(void);
+
+/**
+ * @brief Return the number of active cached entries for a dataset.
+ * @param[in] dataset_id Dataset identifier (or NULL for total across all datasets).
+ * @return Number of cached entries.
+ */
+size_t hyle_source_cache_count(const char *dataset_id);
+
+/**
+ * @brief Normalize a query string into canonical key-sorted order.
+ */
+int hyle_source_normalize_query(const char *in_query, char *out_buf, size_t out_cap);
+
+/* ── Two-Tier Entity Record Cache ──────────────────────────────────────────── */
+
+int hyle_source_entity_cache_put(
+    const char *dataset_id, const char *item_id, const char *json, size_t len);
+
+const char *hyle_source_entity_cache_get(
+    const char *dataset_id, const char *item_id, size_t *len_out);
+
+void hyle_source_entity_cache_invalidate(
+    const char *dataset_id, const char *item_id);
+
+size_t hyle_source_entity_cache_count(const char *dataset_id);
+
+/* ── Change Event Types & Reactive Subscription Bus ────────────────────────── */
+
+typedef enum {
+    HYLE_SOURCE_CHANGE_PUT = 1,
+    HYLE_SOURCE_CHANGE_UPDATE,
+    HYLE_SOURCE_CHANGE_DELETE,
+    HYLE_SOURCE_CHANGE_INVALIDATE
+} hyle_source_change_type_t;
+
+typedef void (*hyle_source_change_cb_t)(
+    const char *dataset_id,
+    const char *item_id,
+    hyle_source_change_type_t change_type,
+    void *user_data);
+
+int hyle_source_subscribe(
+    const char *dataset_id,
+    hyle_source_change_cb_t cb,
+    void *user_data);
+
+int hyle_source_unsubscribe(int sub_id);
+
+void hyle_source_notify_change(
+    const char *dataset_id,
+    const char *item_id,
+    hyle_source_change_type_t change_type);
+
+int hyle_source_optimistic_update(
+    const char *dataset_id,
+    const char *item_id,
+    const char *patch_json,
+    size_t len,
+    char *rollback_snapshot_out,
+    size_t rollback_cap);
+
+int hyle_source_optimistic_rollback(
+    const char *dataset_id,
+    const char *item_id,
+    const char *rollback_snapshot,
+    size_t len);
+
+
+
 /**
  * @brief Item-records corm handle of a dataset.
  * @param[in] dataset_id Dataset id.
@@ -440,7 +567,7 @@ const hyle_source_list_view_t *hyle_source_get_list_view(
 int hyle_source_build_item_json(
     const hyle_source_def_t *def,
     const char *item_id,
-    json_object **out);
+    stl_json_t **out);
 
 /**
  * @brief Build the state JSON of a single item.
@@ -454,7 +581,7 @@ int hyle_source_build_state_json(
     const char *dataset_id,
     const char *item_id,
     const hyle_source_state_field_t *specs,
-    json_object **out);
+    stl_json_t **out);
 
 /**
  * @brief Apply key/value overlays onto a JSON object.
@@ -463,7 +590,7 @@ int hyle_source_build_state_json(
  * @return 0 on success, negative on failure.
  */
 int hyle_source_state_overlay(
-    json_object *jo,
+    stl_json_t *jo,
     const hyle_source_state_kv_t *kvs);
 
 /**
@@ -476,7 +603,7 @@ int hyle_source_state_overlay(
  * @return 0 on success, negative on failure.
  */
 int hyle_source_overlay_from_desc(
-    json_object *jo,
+    stl_json_t *jo,
     const void *state,
     const hyle_source_desc_t *fields,
     int int_kind,
@@ -490,9 +617,9 @@ int hyle_source_overlay_from_desc(
  * @param[in] fields    Field descriptors.
  * @param[in] int_kind  Kind of integer state fields.
  * @param[in] str_kind  Kind of string state fields.
- * @return json-c array object, or NULL on failure.
+ * @return stl_json_t array object, or NULL on failure.
  */
-json_object *hyle_source_overlay_array(
+stl_json_t *hyle_source_overlay_array(
     const void *items, int count, size_t elem_size,
     const hyle_source_desc_t *fields,
     int int_kind, int str_kind);

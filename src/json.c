@@ -2,17 +2,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <json-c/json.h>
+#include <ttypt/stl_json.h>
 #include <ttypt/corm.h>
 #include <ttypt/lemma.h>
 #include <hyle/registry.h>
 
-static json_object *hyle_source_build_string_array(const char *input)
+static stl_json_t *hyle_source_build_string_array(const char *input)
 {
 	const char *p, *start;
-	char *field_val;
 
-	json_object *ja = json_object_new_array();
+	stl_json_t *ja = stl_json_new_arr();
 	if (!ja)
 		return NULL;
 	if (input && input[0]) {
@@ -20,13 +19,9 @@ static json_object *hyle_source_build_string_array(const char *input)
 		start = p;
 		while (*p) {
 			if (*p == '\n') {
-				field_val = strndup(start, (size_t)(p - start));
-				if (field_val) {
-					json_object_array_add(
-					        ja, json_object_new_string(
-					                    field_val));
-					free(field_val);
-				}
+				stl_json_arr_add(
+				        ja, stl_json_new_strn(
+				                    start, (size_t)(p - start)));
 				p++;
 				start = p;
 			} else {
@@ -34,57 +29,53 @@ static json_object *hyle_source_build_string_array(const char *input)
 			}
 		}
 		if (p > start) {
-			field_val = strndup(start, (size_t)(p - start));
-			if (field_val) {
-				json_object_array_add(
-				        ja, json_object_new_string(field_val));
-				free(field_val);
-			}
+			stl_json_arr_add(
+			        ja, stl_json_new_strn(
+			                    start, (size_t)(p - start)));
 		}
 	}
 	return ja;
 }
 
-static json_object *hyle_source_build_inverse_array(
+static stl_json_t *hyle_source_build_inverse_array(
         const hyle_source_def_t *def, const hyle_source_field_t *field,
         const char *item_id)
 {
 	if (!field->target_source || !field->inverse_name)
-		return json_object_new_array();
+		return stl_json_new_arr();
 
 	const hyle_source_def_t *target = hyle_source_find(field->target_source);
 	if (!target || !target->fields_hd)
-		return json_object_new_array();
+		return stl_json_new_arr();
 
 	uint32_t pos = corm_pos(def->fields_hd, item_id);
 	if (pos == UINT32_MAX)
-		return json_object_new_array();
+		return stl_json_new_arr();
 
 	uint32_t inv_buf[256];
 	size_t count = corm_inv_get(
 	        target->fields_hd, field->inverse_name, pos, inv_buf, 256);
 
-	json_object *ja = json_object_new_array();
+	stl_json_t *ja = stl_json_new_arr();
 	if (!ja)
-		return json_object_new_array();
+		return NULL;
 
 	for (size_t i = 0; i < count; i++) {
 		const char *key = corm_get_key(target->fields_hd, inv_buf[i]);
-		if (key) {
-			json_object_array_add(ja, json_object_new_string(key));
-		}
+		if (key)
+			stl_json_arr_add(ja, stl_json_new_str(key));
 	}
 	return ja;
 }
 
 int hyle_source_build_item_json(
-        const hyle_source_def_t *def, const char *item_id, json_object **out_jo)
+        const hyle_source_def_t *def, const char *item_id, stl_json_t **out_jo)
 {
-	json_object *jo = json_object_new_object();
+	stl_json_t *jo = stl_json_new_obj();
 	if (!jo)
 		return -1;
 
-	json_object_object_add(jo, "id", json_object_new_string(item_id));
+	stl_json_obj_set_str(jo, "id", item_id);
 
 	for (size_t i = 0; i < def->field_count; i++) {
 		const hyle_source_field_t *f = &def->fields[i];
@@ -98,49 +89,40 @@ int hyle_source_build_item_json(
 		switch (f->type) {
 		case HYLE_FIELD_STRING:
 			if (val)
-				json_object_object_add(
-				        jo, f->name,
-				        json_object_new_string(val));
+				stl_json_obj_set_str(jo, f->name, val);
 			break;
 		case HYLE_FIELD_NULLABLE_STRING:
 			if (val && val[0])
-				json_object_object_add(
-				        jo, f->name,
-				        json_object_new_string(val));
+				stl_json_obj_set_str(jo, f->name, val);
 			break;
 		case HYLE_FIELD_INT:
 			if (val)
-				json_object_object_add(
-				        jo, f->name,
-				        json_object_new_int(atoi(val)));
+				stl_json_obj_set_int(jo, f->name, atoi(val));
 			break;
 		case HYLE_FIELD_BOOL:
 			if (val)
-				json_object_object_add(
+				stl_json_obj_set_bool(
 				        jo, f->name,
-				        json_object_new_boolean(
-				                strcmp(val, "1") == 0 ||
-				                strcmp(val, "true") == 0));
+				        strcmp(val, "1") == 0 ||
+				        strcmp(val, "true") == 0);
 			break;
 		case HYLE_FIELD_REFERENCE:
 			if (val)
-				json_object_object_add(
-				        jo, f->name,
-				        json_object_new_string(val));
+				stl_json_obj_set_str(jo, f->name, val);
 			break;
 		case HYLE_FIELD_MULTI_REFERENCE: {
-			json_object *arr = hyle_source_build_string_array(val);
-			json_object_object_add(
+			stl_json_t *arr = hyle_source_build_string_array(val);
+			stl_json_obj_set(
 			        jo, f->name,
-			        arr ? arr : json_object_new_array());
+			        arr ? arr : stl_json_new_arr());
 			break;
 		}
 		case HYLE_FIELD_INVERSE: {
-			json_object *arr = hyle_source_build_inverse_array(
+			stl_json_t *arr = hyle_source_build_inverse_array(
 			        def, f, item_id);
-			json_object_object_add(
+			stl_json_obj_set(
 			        jo, f->name,
-			        arr ? arr : json_object_new_array());
+			        arr ? arr : stl_json_new_arr());
 			break;
 		}
 		case HYLE_FIELD_DERIVED:
@@ -154,7 +136,7 @@ int hyle_source_build_item_json(
 }
 
 static void hyle_source_resolve_ref_display(
-        json_object *jo, const hyle_source_def_t *def,
+        stl_json_t *jo, const hyle_source_def_t *def,
         const hyle_source_field_t *f, const char *item_id)
 {
 	char result[4096] = { 0 };
@@ -165,16 +147,15 @@ static void hyle_source_resolve_ref_display(
 	if (!result[0])
 		return;
 
-	json_object_object_del(jo, f->name);
-	json_object_object_add(jo, f->name, json_object_new_string(result));
+	stl_json_obj_set_str(jo, f->name, result);
 }
 
 int hyle_source_build_state_json(
         const char *dataset_id, const char *item_id,
-        const hyle_source_state_field_t *specs, json_object **out)
+        const hyle_source_state_field_t *specs, stl_json_t **out)
 {
 	const hyle_source_def_t *def;
-	json_object *jo;
+	stl_json_t *jo;
 
 	if (out)
 		*out = NULL;
@@ -194,7 +175,7 @@ int hyle_source_build_state_json(
 	for (const hyle_source_state_field_t *s = specs; s && s->name; s++) {
 		switch (s->kind) {
 		case HYLE_SF_EXCLUDE:
-			json_object_object_del(jo, s->name);
+			stl_json_obj_del(jo, s->name);
 			break;
 		case HYLE_SF_REF_DISPLAY: {
 			const hyle_source_field_t *f = NULL;
@@ -219,25 +200,22 @@ int hyle_source_build_state_json(
 	return 0;
 }
 
-int hyle_source_state_overlay(json_object *jo, const hyle_source_state_kv_t *kvs)
+int hyle_source_state_overlay(stl_json_t *jo, const hyle_source_state_kv_t *kvs)
 {
 	if (!jo || !kvs)
 		return 0;
 	for (const hyle_source_state_kv_t *kv = kvs; kv->key; kv++) {
 		if (kv->is_int)
-			json_object_object_add(
-			        jo, kv->key, json_object_new_int(kv->int_val));
+			stl_json_obj_set_int(jo, kv->key, kv->int_val);
 		else
-			json_object_object_add(
-			        jo, kv->key,
-			        json_object_new_string(
-			                kv->str_val ? kv->str_val : ""));
+			stl_json_obj_set_str(
+			        jo, kv->key, kv->str_val ? kv->str_val : "");
 	}
 	return 0;
 }
 
 int hyle_source_overlay_from_desc(
-        json_object *jo,
+        stl_json_t *jo,
         const void *state,
         const hyle_source_desc_t *fields,
         int int_kind,
@@ -267,22 +245,22 @@ int hyle_source_overlay_from_desc(
 	return 0;
 }
 
-json_object *hyle_source_overlay_array(
+stl_json_t *hyle_source_overlay_array(
         const void *items, int count, size_t elem_size,
         const hyle_source_desc_t *fields,
         int int_kind, int str_kind)
 {
-	json_object *ja = json_object_new_array();
+	stl_json_t *ja = stl_json_new_arr();
 	if (!ja)
 		return NULL;
 	for (int i = 0; i < count; i++) {
 		const void *item = (const char *)items + (size_t)i * elem_size;
-		json_object *jo = json_object_new_object();
+		stl_json_t *jo = stl_json_new_obj();
 		if (!jo)
 			continue;
 		hyle_source_overlay_from_desc(
 		        jo, item, fields, int_kind, str_kind);
-		json_object_array_add(ja, jo);
+		stl_json_arr_add(ja, jo);
 	}
 	return ja;
 }
