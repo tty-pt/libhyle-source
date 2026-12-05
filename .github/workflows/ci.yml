@@ -1,4 +1,9 @@
-name: ci
+name: apple-sign
+
+# Apple-hardware-only signing & packaging workflow (Homebrew + iOS XCFramework
+# + darwin Node-API prebuilds). All non-Apple ecosystems (deb, apk, rpm, pacman,
+# openbsd, winget/Scoop, android-lib, node-arm64, npm, docs, /bark/open) are
+# built and published locally via `bark publish --open` (see .ttypt-pkg.env).
 
 on:
   push:
@@ -7,20 +12,11 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
-    uses: tty-pt/ci/.github/workflows/all-in-one.yml@main
+  apple:
+    uses: tty-pt/ci/.github/workflows/macos-sign.yml@main
     with:
       name: libhyle-source
-      deps: "libstele,libhyle,libcorm,liblemma"
-      deps_openbsd: "libstele,libhyle,libcorm,liblemma"
-      deps_pacman: "libstele,libcorm,liblemma,libhyle"
-      deps_deb: "libstele,libcorm,liblemma,libhyle"
-      deps_apk: "libstele,libcorm,liblemma,libhyle"
-      deps_rpm: "libstele,libcorm,liblemma,libhyle"
+      formats: "brew,ios-lib"
       deps_brew: "libstele,libcorm,liblemma,libhyle"
-      deps_winget: "mingw-w64-x86_64-libiconv,mingw-w64-x86_64-pcre2,mingw-w64-x86_64-xxhash"
-      deps_winget_tty: "libstele,libcorm,liblemma,libhyle"
-      # Manual runs build only the platforms that produce a Node prebuild; only tags publish.
-      publish_to: ${{ github.event_name == 'workflow_dispatch' && 'rpm,brew,winget' || 'deb,apk,rpm,pacman,brew,openbsd,winget,android-lib,ios-lib' }}
-      run_publish: ${{ startsWith(github.ref, 'refs/tags/') }}
+      deps_ios: "libstele,libcorm,liblemma,libhyle"
     secrets: inherit
